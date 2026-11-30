@@ -9,12 +9,14 @@ const {
   getModulesByCourse,
   getModuleById,
   createModule,
+  deleteModule,
 } = require("../controllers/moduleMaterialController");
 
 const router = express.Router();
 
 router.get("/course/:courseId", getModulesByCourse);
 router.get("/:id", getModuleById);
+router.delete("/:id", authMiddleware, adminMiddleware, deleteModule);
 
 router.post(
   "/course/:courseId",

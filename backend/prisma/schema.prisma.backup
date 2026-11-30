@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  isPremium Boolean  @default(false)
+  role      UserRole @default(STUDENT)
+}
+
+model University {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  code        String       @unique
+  description String?
+  createdAt   DateTime     @default(now())
+  courses     Course[]
+  departments Department[]
+}
+
+model Department {
+  id           String     @id @default(uuid())
+  name         String
+  code         String
+  description  String?
+  universityId String
+  createdAt    DateTime   @default(now())
+  courses      Course[]
+  university   University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+
+  @@unique([universityId, code])
+}
+
+model Course {
+  id              String           @id @default(uuid())
+  name            String
+  code            String           @unique
+  description     String?
+  createdAt       DateTime         @default(now())
+  departmentId    String?
+  semester        Semester?
+  universityId    String?
+  department      Department?      @relation(fields: [departmentId], references: [id])
+  university      University?      @relation(fields: [universityId], references: [id])
+  exams           Exam[]
+  moduleMaterials ModuleMaterial[]
+  notes           Note[]
+}
+
+model ModuleMaterial {
+  id        String   @id @default(uuid())
+  title     String
+  fileUrl   String
+  courseId  String
+  createdAt DateTime @default(now())
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Note {
+  id        String   @id @default(uuid())
+  title     String
+  content   String   @default("")
+  courseId  String
+  createdAt DateTime @default(now())
+  fileUrl   String?
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Exam {
+  id        String   @id @default(uuid())
+  title     String
+  type      ExamType
+  isPremium Boolean  @default(false)
+  courseId  String
+  createdAt DateTime @default(now())
+  fileUrl   String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+
+enum ExamType {
+  MID
+  FINAL
+}
+
+enum Semester {
+  SEMESTER_1
+  SEMESTER_2
+}

@@ -1,24 +1,38 @@
-const adminMiddleware = require("../middleware/adminMiddleware");
 const express = require("express");
+const path = require("path");
+const authMiddleware = require("../middleware/authMiddleware");
+const adminMiddleware = require("../middleware/adminMiddleware");
+const uploadPdf = require("../middleware/uploadMiddleware");
 
 const {
   getExamsByCourse,
   getExamById,
   createExam,
+  deleteExam,
 } = require("../controllers/examController");
-
-const authMiddleware = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
 router.get("/course/:courseId", getExamsByCourse);
-
 router.get("/:id", authMiddleware, getExamById);
+router.delete("/:id", authMiddleware, adminMiddleware, deleteExam);
 
 router.post(
   "/course/:courseId",
   authMiddleware,
   adminMiddleware,
+  uploadPdf.single("pdf"),
+  (req, res, next) => {
+    if (!req.file) {
+      return res.status(400).json({
+        message: "Please upload a PDF file",
+      });
+    }
+
+    const folder = req.body.type === "FINAL" ? "final" : "mid";
+    req.body.fileUrl = `/uploads/exams/${folder}/${path.basename(req.file.path)}`;
+    next();
+  },
   createExam
 );
 

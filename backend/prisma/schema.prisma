@@ -6,6 +6,86 @@ datasource db {
   provider = "postgresql"
 }
 
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  isPremium Boolean  @default(false)
+  role      UserRole @default(STUDENT)
+payments Payment[]
+}
+
+model University {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  code        String       @unique
+  description String?
+  createdAt   DateTime     @default(now())
+  courses     Course[]
+  departments Department[]
+}
+
+model Department {
+  id           String     @id @default(uuid())
+  name         String
+  code         String
+  description  String?
+  universityId String
+  createdAt    DateTime   @default(now())
+  courses      Course[]
+  university   University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+
+  @@unique([universityId, code])
+}
+
+model Course {
+  id              String           @id @default(uuid())
+  name            String
+  code            String           @unique
+  description     String?
+  createdAt       DateTime         @default(now())
+  departmentId    String?
+  semester        Semester?
+  universityId    String?
+  department      Department?      @relation(fields: [departmentId], references: [id])
+  university      University?      @relation(fields: [universityId], references: [id])
+  exams           Exam[]
+  moduleMaterials ModuleMaterial[]
+  notes           Note[]
+}
+
+model ModuleMaterial {
+  id        String   @id @default(uuid())
+  title     String
+  fileUrl   String
+  courseId  String
+  createdAt DateTime @default(now())
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Note {
+  id        String   @id @default(uuid())
+  title     String
+  content   String   @default("")
+  courseId  String
+  createdAt DateTime @default(now())
+  fileUrl   String?
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Exam {
+  id        String   @id @default(uuid())
+  title     String
+  type      ExamType
+  isPremium Boolean  @default(false)
+  courseId  String
+  createdAt DateTime @default(now())
+  fileUrl   String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
 enum UserRole {
   STUDENT
   ADMIN
@@ -20,90 +100,20 @@ enum Semester {
   SEMESTER_1
   SEMESTER_2
 }
-
-model User {
-  id        String   @id @default(uuid())
-  name      String
-  email     String   @unique
-  password  String
-  isPremium Boolean  @default(false)
-  role      UserRole @default(STUDENT)
-  createdAt DateTime @default(now())
+model Payment {
+  id            String        @id @default(uuid())
+  userId        String
+  amount        Int
+  currency      String        @default("ETB")
+  reference     String        @unique
+  status        PaymentStatus @default(PENDING)
+  createdAt     DateTime      @default(now())
+  verifiedAt    DateTime?
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-model University {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  code        String   @unique
-  description String?
-  createdAt   DateTime @default(now())
-
-  departments Department[]
-  courses     Course[]
-}
-
-model Department {
-  id           String   @id @default(uuid())
-  name         String
-  code         String
-  description  String?
-  universityId String
-  createdAt    DateTime @default(now())
-
-  university University @relation(fields: [universityId], references: [id], onDelete: Cascade)
-  courses    Course[]
-
-  @@unique([universityId, code])
-}
-
-model Course {
-  id           String    @id @default(uuid())
-  name         String
-  code         String    @unique
-  description  String?
-  universityId String?
-  semester     Semester?
-  departmentId String?
-  createdAt    DateTime  @default(now())
-
-  university University? @relation(fields: [universityId], references: [id], onDelete: SetNull)
-  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-
-  moduleMaterials ModuleMaterial[]
-  notes           Note[]
-  exams           Exam[]
-}
-
-model ModuleMaterial {
-  id        String   @id @default(uuid())
-  title     String
-  fileUrl   String
-  courseId  String
-  createdAt DateTime @default(now())
-
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-}
-
-model Note {
-  id        String   @id @default(uuid())
-  title     String
-  content   String   @default("")
-  fileUrl   String?
-  courseId  String
-  createdAt DateTime @default(now())
-
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-}
-
-model Exam {
-  id        String   @id @default(uuid())
-  title     String
-  year      Int
-  type      ExamType
-  isPremium Boolean  @default(false)
-  fileUrl   String
-  courseId  String
-  createdAt DateTime @default(now())
-
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
 }

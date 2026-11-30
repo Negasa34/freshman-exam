@@ -1,5 +1,9 @@
 
 const prisma = require("../lib/prisma");
+const {
+  deleteResource: deleteStoredResource,
+  ResourceDeletionError,
+} = require("../lib/resourceDeletion");
 
 async function getNotesByCourse(req, res) {
   try {
@@ -99,8 +103,32 @@ async function createNote(req, res) {
   }
 }
 
+async function deleteNote(req, res) {
+  try {
+    const result = await deleteStoredResource({
+      model: prisma.note,
+      id: req.params.id,
+      kind: "note",
+      notFoundMessage: "Note not found",
+    });
+
+    return res.status(200).json({
+      message: "Note deleted successfully",
+      ...result,
+    });
+  } catch (error) {
+    if (error instanceof ResourceDeletionError) {
+      return res.status(error.statusCode).json({ message: error.message });
+    }
+
+    console.error("Delete note error:", error);
+    return res.status(500).json({ message: "Unable to delete note" });
+  }
+}
+
 module.exports = {
   getNotesByCourse,
   getNoteById,
   createNote,
+  deleteNote,
 };

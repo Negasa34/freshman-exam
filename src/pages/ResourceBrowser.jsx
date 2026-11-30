@@ -2,19 +2,23 @@
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   BookText,
   ClipboardList,
   FileText,
-  GraduationCap,
   LoaderCircle,
   LockKeyhole,
   ExternalLink,
   Download,
+  LogOut,
+  GraduationCap,
+  Trash2,
 } from "lucide-react";
 
 import UniversityGrid from "../components/UniversityGrid.jsx";
 import { apiRequest } from "../api.js";
+import "./ResourceBrowser.css";
 
 const categories = [
   { id: "modules", label: "Modules", icon: BookOpen },
@@ -39,6 +43,48 @@ function getFileUrl(fileUrl) {
 }
 
 function ResourceBrowser({ onLogout }) {
+  const [currentUser, setCurrentUser] = useState(() => {
+    const storedUser =
+      localStorage.getItem("freshman_user") ||
+      sessionStorage.getItem("freshman_user");
+
+    try {
+      return storedUser ? JSON.parse(storedUser) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const isAdmin = currentUser?.role === "ADMIN";
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCurrentUser() {
+      try {
+        const data = await apiRequest("/users/me");
+
+        if (!cancelled && data.user) {
+          setCurrentUser(data.user);
+
+          const savedUser = JSON.stringify(data.user);
+          if (localStorage.getItem("freshman_token")) {
+            localStorage.setItem("freshman_user", savedUser);
+          } else {
+            sessionStorage.setItem("freshman_user", savedUser);
+          }
+        }
+      } catch (err) {
+        console.error("Unable to load current user:", err);
+      }
+    }
+
+    loadCurrentUser();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [selectedUniversity, setSelectedUniversity] = useState(null);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [activeCategory, setActiveCategory] = useState("modules");
@@ -50,7 +96,13 @@ function ResourceBrowser({ onLogout }) {
   const [loadingResources, setLoadingResources] = useState(false);
 
   const [downloadingId, setDownloadingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
 
   // Load courses for the selected university.
   useEffect(() => {
@@ -192,10 +244,118 @@ function ResourceBrowser({ onLogout }) {
     }
   }
 
+  async function deleteResource(resource) {
+    if (!isAdmin || deletingId) {
+      return;
+    }
+
+    const category = categories.find((item) => item.id === activeCategory);
+    const categoryLabel = category?.label || "resource";
+    const title = resource.title || "Untitled resource";
+
+    if (
+      !window.confirm(
+        `Delete "${title}" from ${categoryLabel}? This will permanently remove its database record and stored PDF.`
+      )
+    ) {
+      return;
+    }
+
+    const endpointCategory =
+      activeCategory === "modules"
+        ? "modules"
+        : activeCategory === "notes"
+          ? "notes"
+          : "exams";
+
+    try {
+      setError("");
+      setSuccess("");
+      setDeletingId(resource.id);
+
+      const result = await apiRequest(
+        `/${endpointCategory}/${encodeURIComponent(resource.id)}`,
+        { method: "DELETE" }
+      );
+
+      setResources((currentResources) =>
+        currentResources.filter((item) => item.id !== resource.id)
+      );
+      setSuccess(result.warning || `${categoryLabel} deleted successfully.`);
+    } catch (err) {
+      setError(err.message || "Unable to delete this resource.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function handleUpload(event) {
+    event.preventDefault();
+
+    if (!isAdmin) {
+      setError("Only administrators can upload files.");
+      return;
+    }
+
+    if (!selectedCourse || !uploadTitle.trim() || !uploadFile) {
+      setError("Please enter a title and select a PDF file.");
+      return;
+    }
+
+    if (uploadFile.type !== "application/pdf" &&
+        !uploadFile.name.toLowerCase().endsWith(".pdf")) {
+      setError("Only PDF files are allowed.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("title", uploadTitle.trim());
+
+    let endpoint;
+
+    if (activeCategory === "modules") {
+      endpoint = `/modules/course/${selectedCourse.id}`;
+    } else if (activeCategory === "notes") {
+      endpoint = `/notes/course/${selectedCourse.id}`;
+      formData.append("content", "");
+    } else if (activeCategory === "mid" || activeCategory === "final") {
+      endpoint = `/exams/course/${selectedCourse.id}`;
+      formData.append("type", activeCategory === "final" ? "FINAL" : "MID");
+      formData.append("year", String(new Date().getFullYear()));
+    } else {
+      setError("Please select a valid resource category.");
+      return;
+    }
+
+    formData.append("pdf", uploadFile);
+
+    try {
+      setError("");
+      setUploading(true);
+
+      await apiRequest(endpoint, {
+        method: "POST",
+        body: formData,
+      });
+
+      setUploadTitle("");
+      setUploadFile(null);
+      setSuccess("");
+      event.target.reset();
+
+      window.location.reload();
+    } catch (err) {
+      setError(err.message || "Upload failed. Please try again.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   function goBackToCourses() {
     setSelectedCourse(null);
     setResources([]);
     setError("");
+    setSuccess("");
   }
 
   function goBackToUniversities() {
@@ -204,27 +364,29 @@ function ResourceBrowser({ onLogout }) {
     setCourses([]);
     setResources([]);
     setError("");
+    setSuccess("");
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-7xl">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">
-              Freshman Exam
-            </h1>
-
-            <p className="mt-1 text-sm text-slate-600">
-              University resources in one place
-            </p>
+    <main className="resource-page">
+      <div className="resource-shell">
+        <header className="resource-topbar">
+          <div className="resource-brand">
+            <span className="resource-brand-mark">
+              <GraduationCap aria-hidden="true" size={22} />
+            </span>
+            <span>
+              <strong>Freshman Exam</strong>
+              <small>ETHIOPIAN STUDENT ARCHIVE</small>
+            </span>
           </div>
 
           <button
             type="button"
             onClick={onLogout}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            className="resource-logout"
           >
+            <LogOut aria-hidden="true" size={16} />
             Log out
           </button>
         </header>
@@ -238,24 +400,25 @@ function ResourceBrowser({ onLogout }) {
             <button
               type="button"
               onClick={goBackToUniversities}
-              className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-emerald-700 hover:underline"
+              className="resource-back"
             >
               <ArrowLeft size={17} />
               Back to universities
             </button>
 
-            <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6">
-              <h2 className="text-2xl font-bold text-slate-900">
+            <div className="resource-section-heading">
+              <span className="resource-kicker">YOUR UNIVERSITY</span>
+              <h2>
                 {selectedUniversity.name}
               </h2>
 
-              <p className="mt-2 text-slate-600">
+              <p>
                 Select a course to explore its learning resources.
               </p>
             </div>
 
             {loadingCourses && (
-              <p className="flex items-center justify-center gap-2 py-8 text-slate-600">
+              <p className="resource-loading" role="status">
                 <LoaderCircle
                   size={20}
                   className="animate-spin"
@@ -267,17 +430,17 @@ function ResourceBrowser({ onLogout }) {
             {!loadingCourses &&
               !error &&
               courses.length === 0 && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                <div className="resource-empty">
                   <BookOpen
                     size={36}
-                    className="mx-auto text-slate-400"
+                    aria-hidden="true"
                   />
 
-                  <h3 className="mt-4 font-semibold text-slate-900">
+                  <h3>
                     No courses available yet
                   </h3>
 
-                  <p className="mt-2 text-sm text-slate-600">
+                  <p>
                     Courses for this university have not been added
                     or linked yet.
                   </p>
@@ -285,7 +448,7 @@ function ResourceBrowser({ onLogout }) {
               )}
 
             {!loadingCourses && courses.length > 0 && (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="resource-course-grid">
                 {courses.map((course) => (
                   <button
                     key={course.id}
@@ -294,31 +457,31 @@ function ResourceBrowser({ onLogout }) {
                       setSelectedCourse(course);
                       setActiveCategory("modules");
                       setError("");
+                      setSuccess("");
                     }}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
+                    className="resource-course-card"
                   >
-                    <BookOpen
-                      size={24}
-                      className="text-emerald-700"
-                    />
+                    <span className="resource-course-icon">
+                      <BookOpen aria-hidden="true" size={21} />
+                    </span>
 
-                    <h3 className="mt-3 font-semibold text-slate-900">
+                    <h3>
                       {course.name}
                     </h3>
 
-                    <p className="mt-1 text-sm text-slate-500">
+                    <p className="resource-course-code">
                       Course code: {course.code}
                     </p>
 
                     {course.description && (
-                      <p className="mt-3 text-sm text-slate-600">
+                      <p className="resource-course-description">
                         {course.description}
                       </p>
                     )}
 
-                    <p className="mt-4 text-sm font-semibold text-emerald-700">
-                      Explore resources →
-                    </p>
+                    <span className="resource-course-link">
+                      Explore resources <ArrowRight aria-hidden="true" size={15} />
+                    </span>
                   </button>
                 ))}
               </div>
@@ -329,27 +492,27 @@ function ResourceBrowser({ onLogout }) {
             <button
               type="button"
               onClick={goBackToCourses}
-              className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-emerald-700 hover:underline"
+              className="resource-back"
             >
               <ArrowLeft size={17} />
               Back to courses
             </button>
 
-            <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6">
-              <p className="text-sm text-emerald-700">
+            <div className="resource-section-heading">
+              <span className="resource-kicker">
                 {selectedUniversity.name}
-              </p>
+              </span>
 
-              <h2 className="mt-1 text-2xl font-bold text-slate-900">
+              <h2>
                 {selectedCourse.name}
               </h2>
 
-              <p className="mt-2 text-sm text-slate-500">
+              <p className="resource-course-code">
                 Course code: {selectedCourse.code}
               </p>
             </div>
 
-            <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="resource-category-grid" role="group" aria-label="Resource categories">
               {categories.map((category) => {
                 const Icon = category.icon;
                 const active =
@@ -359,14 +522,16 @@ function ResourceBrowser({ onLogout }) {
                   <button
                     key={category.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
                       setActiveCategory(category.id);
                       setError("");
+                      setSuccess("");
                     }}
-                    className={`flex items-center justify-center gap-2 rounded-xl border p-4 text-sm font-semibold transition ${
+                    className={`resource-category-tab ${
                       active
-                        ? "border-emerald-700 bg-emerald-700 text-white"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300"
+                        ? "is-active"
+                        : ""
                     }`}
                   >
                     <Icon size={18} />
@@ -376,11 +541,39 @@ function ResourceBrowser({ onLogout }) {
               })}
             </div>
 
+            {isAdmin && (
+              <form className="resource-upload-form" onSubmit={handleUpload}>
+                <h3>Upload resource (Admin)</h3>
+
+                <label htmlFor="resource-upload-title">Resource title</label>
+                <input
+                  id="resource-upload-title"
+                  type="text"
+                  value={uploadTitle}
+                  onChange={(event) => setUploadTitle(event.target.value)}
+                  placeholder="Enter resource title"
+                  required
+                />
+
+                <label htmlFor="resource-upload-pdf">PDF file</label>
+                <input
+                  id="resource-upload-pdf"
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={(event) => setUploadFile(event.target.files?.[0] || null)}
+                  required
+                />
+
+                <button type="submit" disabled={uploading}>
+                  {uploading ? "Uploading..." : "Upload PDF"}
+                </button>
+              </form>
+            )}
             {activeCategory === "final" && (
-              <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <div className="resource-premium-notice">
                 <LockKeyhole
                   size={20}
-                  className="mt-0.5 shrink-0"
+                  aria-hidden="true"
                 />
 
                 <p>
@@ -392,13 +585,19 @@ function ResourceBrowser({ onLogout }) {
             )}
 
             {error && (
-              <div className="mb-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+              <div className="resource-error" role="alert">
                 {error}
               </div>
             )}
 
+            {success && (
+              <div className="resource-success" role="status">
+                {success}
+              </div>
+            )}
+
             {loadingResources && (
-              <p className="flex items-center justify-center gap-2 py-10 text-slate-600">
+              <p className="resource-loading" role="status">
                 <LoaderCircle
                   size={20}
                   className="animate-spin"
@@ -410,17 +609,17 @@ function ResourceBrowser({ onLogout }) {
             {!loadingResources &&
               !error &&
               resources.length === 0 && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+                <div className="resource-empty">
                   <FileText
                     size={36}
-                    className="mx-auto text-slate-400"
+                    aria-hidden="true"
                   />
 
-                  <h3 className="mt-4 font-semibold text-slate-900">
+                  <h3>
                     No resources available
                   </h3>
 
-                  <p className="mt-2 text-sm text-slate-600">
+                  <p>
                     No resources have been added to this category
                     for this course yet.
                   </p>
@@ -430,7 +629,7 @@ function ResourceBrowser({ onLogout }) {
             {!loadingResources &&
               !error &&
               resources.length > 0 && (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="resource-file-grid">
                   {resources.map((resource) => {
                     const title =
                       resource.title || "Untitled resource";
@@ -441,93 +640,122 @@ function ResourceBrowser({ onLogout }) {
                     return (
                       <article
                         key={resource.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                        className="resource-file-card"
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <FileText
-                            size={24}
-                            className="shrink-0 text-emerald-700"
-                          />
+                        <div className="resource-file-topline">
+                          <span className="resource-file-icon">
+                            <FileText aria-hidden="true" size={21} />
+                          </span>
 
                           {isFinal && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">
+                            <span className="resource-premium-badge">
                               <LockKeyhole size={12} />
                               Premium
                             </span>
                           )}
                         </div>
 
-                        <h3 className="mt-3 font-semibold text-slate-900">
+                        <h3>
                           {title}
                         </h3>
 
                         {resource.year && (
-                          <p className="mt-1 text-sm text-slate-500">
+                          <p className="resource-file-meta">
                             Year: {resource.year}
                           </p>
                         )}
 
                         {resource.type && (
-                          <p className="mt-1 text-sm text-slate-500">
+                          <p className="resource-file-meta">
                             Type: {resource.type}
                           </p>
                         )}
 
                         {resource.content && (
-                          <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600">
+                          <p className="resource-file-content">
                             {resource.content}
                           </p>
                         )}
 
-                        {fileUrl ? (
-                          <div className="mt-4 flex flex-wrap gap-3">
-                            <a
-                              href={fileUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
-                            >
-                              Open PDF
-                              <ExternalLink size={16} />
-                            </a>
+                        {!fileUrl && (
+                          <p className="resource-no-file">
+                            PDF link is not available for this
+                            resource yet.
+                          </p>
+                        )}
 
-                            {!isFinal && (
+                        {(fileUrl || isAdmin) && (
+                          <div className="resource-file-actions">
+                            {fileUrl && (
+                              <>
+                                <a
+                                  href={fileUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="resource-action resource-action-primary"
+                                >
+                                  Open PDF
+                                  <ExternalLink size={16} />
+                                </a>
+
+                                {!isFinal && (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      downloadingId === resource.id
+                                    }
+                                    onClick={() =>
+                                      downloadResource(
+                                        fileUrl,
+                                        title,
+                                        resource.id
+                                      )
+                                    }
+                                    className="resource-action resource-action-secondary"
+                                  >
+                                    {downloadingId === resource.id ? (
+                                      <>
+                                        <LoaderCircle
+                                          size={16}
+                                          className="animate-spin"
+                                        />
+                                        Downloading...
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Download size={16} />
+                                        Download PDF
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                              </>
+                            )}
+
+                            {isAdmin && (
                               <button
                                 type="button"
-                                disabled={
-                                  downloadingId === resource.id
-                                }
-                                onClick={() =>
-                                  downloadResource(
-                                    fileUrl,
-                                    title,
-                                    resource.id
-                                  )
-                                }
-                                className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+                                disabled={deletingId !== null}
+                                onClick={() => deleteResource(resource)}
+                                className="resource-action resource-action-delete"
                               >
-                                {downloadingId === resource.id ? (
+                                {deletingId === resource.id ? (
                                   <>
                                     <LoaderCircle
                                       size={16}
                                       className="animate-spin"
                                     />
-                                    Downloading...
+                                    Deleting...
                                   </>
                                 ) : (
                                   <>
-                                    <Download size={16} />
-                                    Download PDF
+                                    <Trash2 size={16} />
+                                    Delete resource
                                   </>
                                 )}
                               </button>
                             )}
                           </div>
-                        ) : (
-                          <p className="mt-4 text-sm text-slate-500">
-                            PDF link is not available for this
-                            resource yet.
-                          </p>
                         )}
                       </article>
                     );
@@ -542,3 +770,6 @@ function ResourceBrowser({ onLogout }) {
 }
 
 export default ResourceBrowser;
+
+
+

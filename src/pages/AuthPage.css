@@ -149,3 +149,89 @@
   .story-photo, .auth-heading, .auth-panel, .auth-tabs button.is-active::after { animation: none; }
   .auth-submit, .auth-input-wrap, .google-button, .checkbox-ui { transition: none; }
 }
+
+.auth-screen {
+  --auth-ink: #142b43;
+  --auth-muted: #657487;
+  --auth-green: #08785e;
+  --auth-coral: #b78b45;
+  color: var(--auth-ink);
+  background: #f5f7f6;
+}
+
+.auth-screen button:focus-visible,
+.auth-screen a:focus-visible,
+.auth-screen input:focus-visible,
+.auth-screen select:focus-visible {
+  outline-color: #c49a52;
+}
+
+.auth-story {
+  color: #f4f4e9;
+  background: #102a40;
+}
+
+.story-overlay {
+  background:
+    linear-gradient(180deg, rgb(13 34 53 / 56%) 0%, rgb(13 34 53 / 28%) 35%, rgb(13 34 53 / 82%) 100%),
+    linear-gradient(90deg, rgb(13 34 53 / 30%), transparent 78%);
+}
+
+.auth-logo {
+  border-color: rgb(225 194 131 / 62%);
+  color: #e3c27f;
+  background: rgb(16 42 64 / 48%);
+}
+
+.auth-brand-dot,
+.story-quote em,
+.quote-mark,
+.story-edition,
+.story-footnote svg {
+  color: #e3c27f;
+}
+
+.auth-main {
+  background: #f5f7f6;
+}
+
+.auth-heading h1 {
+  color: #142b43;
+}
+
+.auth-heading h1 em {
+  color: #08785e;
+}
+
+.auth-tabs button.is-active,
+.auth-tabs button:hover {
+  color: #08785e;
+}
+
+.auth-tabs button.is-active::after {
+  background: #08785e;
+}
+
+.auth-input-wrap:focus-within {
+  border-color: #66a38b;
+  box-shadow: 0 0 0 3px rgb(8 120 94 / 11%);
+}
+
+.auth-submit {
+  border-color: #123d47;
+  background: linear-gradient(110deg, #143b51, #08785e);
+}
+
+.auth-submit:hover {
+  background: linear-gradient(110deg, #102f43, #06654f);
+}
+
+.auth-checkbox input:focus-visible + .checkbox-ui {
+  outline-color: #c49a52;
+}
+
+.auth-notice {
+  border-left-color: #08785e;
+  color: #315b4d;
+  background: #edf6f0;
+}

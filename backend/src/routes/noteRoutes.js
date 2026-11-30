@@ -9,12 +9,14 @@ const {
   getNotesByCourse,
   getNoteById,
   createNote,
+  deleteNote,
 } = require("../controllers/noteController");
 
 const router = express.Router();
 
 router.get("/course/:courseId", getNotesByCourse);
 router.get("/:id", getNoteById);
+router.delete("/:id", authMiddleware, adminMiddleware, deleteNote);
 
 router.post(
   "/course/:courseId",

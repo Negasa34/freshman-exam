@@ -1,4 +1,3 @@
-
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
@@ -17,13 +16,13 @@ const noteRoutes = require("./routes/noteRoutes");
 const examRoutes = require("./routes/examRoutes");
 const universityRoutes = require("./routes/universityRoutes");
 const moduleMaterialRoutes = require("./routes/moduleMaterialRoutes");
+const paymentRoutes = require("./routes/paymentRoutes");
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-// Serve free PDF files
 app.use(
   "/uploads/modules",
   express.static(path.join(__dirname, "../uploads/modules"))
@@ -34,7 +33,12 @@ app.use(
   express.static(path.join(__dirname, "../uploads/notes"))
 );
 
-// API routes
+// Serve exam PDFs
+app.use(
+  "/uploads/exams",
+  express.static(path.join(__dirname, "../uploads/exams"))
+);
+
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/courses", courseRoutes);
@@ -42,15 +46,14 @@ app.use("/api/notes", noteRoutes);
 app.use("/api/exams", examRoutes);
 app.use("/api/universities", universityRoutes);
 app.use("/api/modules", moduleMaterialRoutes);
+app.use("/api/payments", paymentRoutes);
 
-// Home route
 app.get("/", (req, res) => {
   res.json({
     message: "Freshman API is running",
   });
 });
 
-// Protected route
 app.get("/api/protected", authMiddleware, (req, res) => {
   res.json({
     message: "You accessed a protected route!",

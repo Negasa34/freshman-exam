@@ -101,19 +101,29 @@ enum Semester {
   SEMESTER_2
 }
 model Payment {
-  id            String        @id @default(uuid())
-  userId        String
-  amount        Int
-  currency      String        @default("ETB")
-  reference     String        @unique
-  status        PaymentStatus @default(PENDING)
-  createdAt     DateTime      @default(now())
-  verifiedAt    DateTime?
-  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String        @id @default(uuid())
+  userId          String
+  amount          Int
+  currency        String        @default("ETB")
+  reference       String        @unique
+  paymentMethod   PaymentMethod?
+  transactionId  String?       @unique
+  senderPhone     String?
+  receiptImageUrl String?
+  status          PaymentStatus @default(PENDING)
+  adminNote       String?
+  createdAt       DateTime      @default(now())
+  verifiedAt      DateTime?
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 enum PaymentStatus {
   PENDING
   COMPLETED
   FAILED
+}
+
+enum PaymentMethod {
+  TELEBIRR
+  CBE
 }

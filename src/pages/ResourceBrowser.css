@@ -32,6 +32,33 @@
   border-bottom: 1px solid #dce4df;
 }
 
+.resource-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.resource-payment-link {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid #d5dfd9;
+  border-radius: 9px;
+  color: #176950;
+  background: #fff;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.resource-payment-link:hover {
+  border-color: #9ebfae;
+  background: #f5faf6;
+}
+
 .resource-brand {
   display: inline-flex;
   align-items: center;
@@ -603,6 +630,65 @@
   line-height: 1.6;
 }
 
+.resource-pdf-backdrop {
+  position: fixed;
+  z-index: 900;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(13 31 39 / 72%);
+}
+
+.resource-pdf-viewer {
+  display: flex;
+  width: min(100%, 1100px);
+  height: min(92vh, 900px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dce4df;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.resource-pdf-viewer header {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 15px;
+  color: #19374a;
+}
+
+.resource-pdf-viewer header strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-pdf-viewer header button {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #d9e3dc;
+  border-radius: 8px;
+  color: #31574a;
+  background: #fff;
+  cursor: pointer;
+}
+
+.resource-pdf-viewer iframe {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border: 0;
+  background: #e7e9e7;
+}
+
 .resource-loading {
   display: flex;
   min-height: 170px;
@@ -751,7 +837,12 @@
 
   .resource-topbar {
     min-height: 72px;
+    align-items: flex-start;
+    padding: 13px 0;
   }
+
+  .resource-topbar-actions { gap: 6px; }
+  .resource-payment-link { min-height: 34px; padding: 0 8px; font-size: 10px; }
 
   .resource-brand-mark {
     width: 37px;
@@ -772,6 +863,9 @@
     padding: 0 10px;
     font-size: 11px;
   }
+
+  .resource-pdf-backdrop { padding: 8px; }
+  .resource-pdf-viewer { height: 94vh; }
 
   .university-section {
     padding-top: 30px;

@@ -7,6 +7,7 @@ const uploadPdf = require("../middleware/uploadMiddleware");
 const {
   getExamsByCourse,
   getExamById,
+  getExamContent,
   createExam,
   deleteExam,
 } = require("../controllers/examController");
@@ -14,6 +15,7 @@ const {
 const router = express.Router();
 
 router.get("/course/:courseId", getExamsByCourse);
+router.get("/:id/content", authMiddleware, getExamContent);
 router.get("/:id", authMiddleware, getExamById);
 router.delete("/:id", authMiddleware, adminMiddleware, deleteExam);
 

@@ -17,6 +17,7 @@ const examRoutes = require("./routes/examRoutes");
 const universityRoutes = require("./routes/universityRoutes");
 const moduleMaterialRoutes = require("./routes/moduleMaterialRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
+const adminPaymentRoutes = require("./routes/adminPaymentRoutes");
 
 const app = express();
 
@@ -33,12 +34,6 @@ app.use(
   express.static(path.join(__dirname, "../uploads/notes"))
 );
 
-// Serve exam PDFs
-app.use(
-  "/uploads/exams",
-  express.static(path.join(__dirname, "../uploads/exams"))
-);
-
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/courses", courseRoutes);
@@ -47,6 +42,7 @@ app.use("/api/exams", examRoutes);
 app.use("/api/universities", universityRoutes);
 app.use("/api/modules", moduleMaterialRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/admin/payments", adminPaymentRoutes);
 
 app.get("/", (req, res) => {
   res.json({

@@ -14,10 +14,14 @@ import {
   LogOut,
   GraduationCap,
   Trash2,
+  CreditCard,
+  ShieldCheck,
+  X,
 } from "lucide-react";
 
 import UniversityGrid from "../components/UniversityGrid.jsx";
-import { apiRequest } from "../api.js";
+import PaymentsPanel from "../components/PaymentsPanel.jsx";
+import { apiFetch, apiRequest } from "../api.js";
 import "./ResourceBrowser.css";
 
 const categories = [
@@ -99,6 +103,8 @@ function ResourceBrowser({ onLogout }) {
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [paymentView, setPaymentView] = useState(null);
+  const [pdfPreview, setPdfPreview] = useState(null);
 
   const [uploadTitle, setUploadTitle] = useState("");
   const [uploadFile, setUploadFile] = useState(null);
@@ -206,15 +212,18 @@ function ResourceBrowser({ onLogout }) {
   }, [selectedCourse, activeCategory]);
 
   // Download a PDF as a file.
-  async function downloadResource(fileUrl, title, resourceId) {
+  async function downloadResource(resource, title) {
     try {
       setError("");
-      setDownloadingId(resourceId);
+      setDownloadingId(resource.id);
 
-      const response = await fetch(fileUrl);
+      const response = resource.type
+        ? await apiFetch(`/exams/${encodeURIComponent(resource.id)}/content`)
+        : await fetch(getFileUrl(resource.fileUrl));
 
       if (!response.ok) {
-        throw new Error("The PDF could not be downloaded.");
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.message || "The PDF could not be downloaded.");
       }
 
       const blob = await response.blob();
@@ -241,6 +250,56 @@ function ResourceBrowser({ onLogout }) {
       );
     } finally {
       setDownloadingId(null);
+    }
+  }
+
+  async function openResource(resource, title) {
+    const isFinal = resource.type === "FINAL";
+    if (isFinal && !isAdmin && !currentUser?.isPremium) {
+      setPaymentView("student");
+      return;
+    }
+
+    if (resource.type) {
+      try {
+        setError("");
+        const response = await apiFetch(`/exams/${encodeURIComponent(resource.id)}/content`);
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.message || "The exam could not be opened.");
+        }
+        const objectUrl = URL.createObjectURL(await response.blob());
+        setPdfPreview({ url: objectUrl, title });
+      } catch (openError) {
+        setError(openError.message || "The exam could not be opened.");
+      }
+      return;
+    }
+
+    const fileUrl = getFileUrl(resource.fileUrl);
+    if (fileUrl) window.open(fileUrl, "_blank", "noopener,noreferrer");
+  }
+
+  function closePdfPreview() {
+    if (pdfPreview) URL.revokeObjectURL(pdfPreview.url);
+    setPdfPreview(null);
+  }
+
+  async function closePaymentPanel() {
+    setPaymentView(null);
+    try {
+      const data = await apiRequest("/users/me");
+      if (data.user) {
+        setCurrentUser(data.user);
+        const savedUser = JSON.stringify(data.user);
+        if (localStorage.getItem("freshman_token")) {
+          localStorage.setItem("freshman_user", savedUser);
+        } else {
+          sessionStorage.setItem("freshman_user", savedUser);
+        }
+      }
+    } catch (refreshError) {
+      console.error("Unable to refresh current user:", refreshError);
     }
   }
 
@@ -381,17 +440,30 @@ function ResourceBrowser({ onLogout }) {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onLogout}
-            className="resource-logout"
-          >
-            <LogOut aria-hidden="true" size={16} />
-            Log out
-          </button>
+          <div className="resource-topbar-actions">
+            <button type="button" onClick={() => setPaymentView("student")} className="resource-payment-link">
+              <CreditCard aria-hidden="true" size={16} />
+              Premium & payments
+            </button>
+            {isAdmin && (
+              <button type="button" onClick={() => setPaymentView("admin")} className="resource-payment-link">
+                <ShieldCheck aria-hidden="true" size={16} />
+                Payment review
+              </button>
+            )}
+            <button type="button" onClick={onLogout} className="resource-logout">
+              <LogOut aria-hidden="true" size={16} />
+              Log out
+            </button>
+          </div>
         </header>
 
-        {!selectedUniversity ? (
+        {paymentView ? (
+          <PaymentsPanel
+            isAdmin={paymentView === "admin"}
+            onClose={closePaymentPanel}
+          />
+        ) : !selectedUniversity ? (
           <UniversityGrid
             onSelectUniversity={setSelectedUniversity}
           />
@@ -576,11 +648,7 @@ function ResourceBrowser({ onLogout }) {
                   aria-hidden="true"
                 />
 
-                <p>
-                  FINAL exams are premium resources. You may open
-                  available PDFs, but downloading FINAL exams is
-                  not available through this interface.
-                </p>
+                <p>All FINAL Exams require Premium Lifetime Access. Modules, Notes, and MID Exams remain free.</p>
               </div>
             )}
 
@@ -634,8 +702,11 @@ function ResourceBrowser({ onLogout }) {
                     const title =
                       resource.title || "Untitled resource";
 
-                    const fileUrl = getFileUrl(resource.fileUrl);
+                    const fileUrl = resource.type
+                      ? resource.contentUrl
+                      : getFileUrl(resource.fileUrl);
                     const isFinal = resource.type === "FINAL";
+                    const isLocked = isFinal && !isAdmin && !currentUser?.isPremium;
 
                     return (
                       <article
@@ -688,15 +759,14 @@ function ResourceBrowser({ onLogout }) {
                           <div className="resource-file-actions">
                             {fileUrl && (
                               <>
-                                <a
-                                  href={fileUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => openResource(resource, title)}
                                   className="resource-action resource-action-primary"
                                 >
-                                  Open PDF
-                                  <ExternalLink size={16} />
-                                </a>
+                                  {isLocked ? "Unlock Premium" : "Open PDF"}
+                                  {isLocked ? <LockKeyhole size={16} /> : <ExternalLink size={16} />}
+                                </button>
 
                                 {!isFinal && (
                                   <button
@@ -706,9 +776,8 @@ function ResourceBrowser({ onLogout }) {
                                     }
                                     onClick={() =>
                                       downloadResource(
-                                        fileUrl,
+                                        resource,
                                         title,
-                                        resource.id
                                       )
                                     }
                                     className="resource-action resource-action-secondary"
@@ -765,6 +834,14 @@ function ResourceBrowser({ onLogout }) {
           </section>
         )}
       </div>
+      {pdfPreview && (
+        <div className="resource-pdf-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closePdfPreview(); }}>
+          <section className="resource-pdf-viewer" role="dialog" aria-modal="true" aria-label={`${pdfPreview.title} PDF viewer`}>
+            <header><strong>{pdfPreview.title}</strong><button type="button" onClick={closePdfPreview} aria-label="Close PDF viewer"><X size={20} /></button></header>
+            <iframe src={`${pdfPreview.url}#toolbar=0&navpanes=0`} title={`${pdfPreview.title} PDF`} />
+          </section>
+        </div>
+      )}
     </main>
   );
 }
